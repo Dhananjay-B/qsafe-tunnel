@@ -122,7 +122,6 @@ qsafe-tunnel/
 │   └── server-agent.key
 ├── client-agent/
 │   ├── agent.go
-│   └── client-agent.exe
 ├── server-agent/
 │   └── agent.go
 ├── .gitignore

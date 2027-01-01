@@ -4,6 +4,8 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
+	"net"
+	"sync"
 )
 
 func main() {
@@ -47,8 +49,43 @@ func handleClientAgentConnection(conn *tls.Conn) {
 
 	fmt.Println("Accepted connection from client agent:", conn.RemoteAddr())
 
-	if _, err := io.Copy(conn, conn); err != nil {
-		fmt.Println("Error copying data:", err)
+	// Establish connection with origin-server
+	originConnection, err := net.Dial("tcp", "127.0.0.1:8000")
+	if err != nil {
+		fmt.Println("Failed to connect to origin server:", err)
 		return
 	}
+	defer originConnection.Close()
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	go func() {
+		defer wg.Done()
+
+		_, err := io.Copy(originConnection, conn)
+		if err != nil {
+			fmt.Println("Error copying from client agent connection to origin server connection:", err)
+			conn.Close()
+			originConnection.Close()
+			return
+		}
+		originConnection.(*net.TCPConn).CloseWrite()
+	}()
+
+	go func() {
+		defer wg.Done()
+		_, err := io.Copy(conn, originConnection)
+		if err != nil {
+			fmt.Println("Error copying from origin server connection to client agent connection:", err)
+			conn.Close()
+			originConnection.Close()
+			return
+		}
+		conn.CloseWrite()
+	}()
+
+	wg.Wait()
+
+	fmt.Println("Tunnel connection closed:", conn.RemoteAddr())
 }
